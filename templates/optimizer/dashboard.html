@@ -1,0 +1,888 @@
+{% extends "base.html" %}
+{% block title %}{{ title|default:"Enterprise Analytics dashboard" }}{% endblock %}
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+{% endblock %}
+{% block content %}
+<div class="h-full flex flex-col mx-4 my-4 rounded-2xl overflow-hidden shadow-sm bg-white border border-slate-200">
+    <!-- Header -->
+    <div class="flex-shrink-0 flex justify-between items-center px-6 py-4 border-b border-slate-200 bg-slate-50/50">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-wide uppercase border-l-4 border-teal-500 pl-4">Analytics Overview</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Comprehensive insights into your SQL server licensing landscape</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="{% url 'optimizer:home' %}"
+                class="px-4 py-2 text-slate-600 bg-white border border-slate-200 text-sm font-semibold rounded-lg shadow-sm hover:bg-slate-50 transition-colors">Start
+                New Analysis</a>
+            <a href="{% url 'optimizer:report' %}"
+                class="px-4 py-2 text-white text-sm font-semibold rounded-lg shadow-sm hover:opacity-90 transition-opacity flex items-center gap-2"
+                style="background: linear-gradient(135deg, #0f172a 0%, #334155 100%);">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                    </path>
+                </svg>
+                View Report
+            </a>
+        </div>
+    </div>
+
+    {% with lm=license_metrics rr=rule_results %}
+    <!-- Tabs Header & KPIs -->
+    <div
+        class="flex-shrink-0 flex flex-nowrap justify-between items-center px-6 py-2 border-b border-slate-100 bg-white gap-3 min-h-0">
+        <!-- Tabs: never shrink, no scroll -->
+        <div class="flex flex-shrink-0 bg-slate-100/80 p-1 rounded-xl">
+            <button onclick="setOptimizerTab('rule1');" id="tablink-rule1"
+                class="optimizer-tab-link px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap">
+                Rule 1: Azure PAYG
+            </button>
+            <button onclick="setOptimizerTab('rule2');" id="tablink-rule2"
+                class="optimizer-tab-link px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap">
+                Rule 2: Retired Devices
+            </button>
+            <button onclick="setOptimizerTab('combined');" id="tablink-combined"
+                class="optimizer-tab-link px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap">
+                Global Overview
+            </button>
+            <button onclick="setOptimizerTab('dashboard');" id="tablink-dashboard"
+                class="optimizer-tab-link px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap">
+                Dashboard
+            </button>
+        </div>
+
+        <!-- Global Quick KPIs: compact -->
+        <div class="flex flex-shrink-0 items-center gap-2">
+            <div class="flex items-center gap-2 pr-3 border-r border-slate-200">
+                <div class="p-1.5 bg-blue-50 rounded-md text-blue-600">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z">
+                        </path>
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-tight">Total Demand</p>
+                    <p class="text-sm font-bold text-slate-900 leading-none">{{ total_demand_quantity }} <span class="text-[10px] text-slate-400 font-normal">Licenses</span></p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="p-1.5 bg-teal-50 rounded-md text-teal-600">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z">
+                        </path>
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide leading-tight">Opportunities</p>
+                    <p class="text-sm font-bold text-slate-900 leading-none">{{ azure_payg_count }} <span class="text-[10px] text-slate-400 font-normal">PAYG</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab Content Area -->
+    <div class="flex-1 min-h-0 relative bg-slate-50/30">
+
+        <!-- RULE 1: Azure PAYG -->
+        <div id="panel-rule1" class="tab-content-panel absolute inset-0 flex flex-col p-6 overflow-y-auto"
+            data-tab="rule1">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-shrink-0 mb-6">
+                <!-- Insight Card -->
+                <div
+                    class="col-span-1 lg:col-span-1 bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden flex flex-col">
+                    <div class="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
+                        <svg class="w-32 h-32 transform translate-x-4 -translate-y-4" fill="currentColor"
+                            viewBox="0 0 24 24">
+                            <path
+                                d="M19.333 3h-14.666a2.666 2.666 0 00-2.667 2.667v10.666a2.666 2.666 0 002.667 2.667h14.666a2.666 2.666 0 002.667-2.667v-10.666a2.666 2.666 0 00-2.667-2.667zm-.666 13.333h-13.334v-8h13.334v8z" />
+                        </svg>
+                    </div>
+                    <div class="relative z-10 flex-1 flex flex-col">
+                        <h2 class="text-lg font-bold mb-2">BYOL to PAYG Candidates</h2>
+                        <div class="flex items-baseline gap-2 mb-4 drop-shadow-sm">
+                            <span class="text-5xl font-extrabold tracking-tight">{{ azure_payg_count }}</span>
+                            <span class="text-slate-300 font-medium">devices</span>
+                        </div>
+                        <p class="text-sm text-slate-300 leading-relaxed mb-6">Identified candidate environments running
+                            SQL Server in Azure via Bring-Your-Own-License. Switching these systems to Pay-As-You-Go
+                            offers potential infrastructure savings and compliance simplification.</p>
+
+                        {% if rr.azure_payg %}
+                        <div class="mt-auto">
+                            <a href="{% url 'optimizer:download_rule_data' 'rule1' %}"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-900 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 w-max">
+                                <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                </svg>
+                                Export Candidate List
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Charts (Plotly interactive when chart_specs present) -->
+                <div class="col-span-1 lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">CPU Core Distribution</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">
+                            {% if chart_specs.chart_azure_cores %}<div id="chart-chart_azure_cores" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_azure_cores %}<img src="data:image/{{ chart_formats.chart_azure_cores|default:'gif' }};base64,{{ chart_images.chart_azure_cores }}" alt="CPU cores" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Hosting Zone Breakdown</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_azure_zones %}<div id="chart-chart_azure_zones" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_azure_zones %}<img src="data:image/{{ chart_formats.chart_azure_zones|default:'gif' }};base64,{{ chart_images.chart_azure_zones }}" alt="Zones" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">PAYG by Hosting Zone</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_azure_by_zone_bar %}<div id="chart-chart_azure_by_zone_bar" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_azure_by_zone_bar %}<img src="data:image/png;base64,{{ chart_images.chart_azure_by_zone_bar }}" alt="PAYG by zone" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Cost: BYOL vs PAYG</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_byol_vs_payg %}<div id="chart-chart_byol_vs_payg" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_byol_vs_payg %}<img src="data:image/png;base64,{{ chart_images.chart_byol_vs_payg }}" alt="BYOL vs PAYG" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">CPU Core Histogram</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_cpu_histogram %}<div id="chart-chart_cpu_histogram" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_cpu_histogram %}<img src="data:image/png;base64,{{ chart_images.chart_cpu_histogram }}" alt="CPU histogram" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Table -->
+            <div class="flex-1 min-h-[200px] bg-white rounded-lg border border-slate-200 shadow-sm flex flex-col overflow-hidden mt-3">
+                <div class="px-6 py-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center flex-wrap gap-2">
+                    <h3 class="text-sm font-bold text-slate-800">Raw Candidate Data</h3>
+                    <div class="flex items-center gap-3">
+                        <span class="px-3 py-1 bg-slate-200/50 text-slate-600 rounded-lg text-xs font-bold">Total: {{ azure_payg_count }}</span>
+                        {% if total_rule1_pages > 1 and rr.azure_payg %}
+                        <nav class="flex items-center gap-1" aria-label="Rule 1 pagination" data-rule="1" data-current-page="{{ rule1_page }}" data-total-pages="{{ total_rule1_pages }}" data-other-page="{{ rule2_page }}">
+                            <a id="rule1-prev" href="?rule1_page={{ rule1_prev }}&rule2_page={{ rule2_page }}" class="optimizer-pagination-link px-2.5 py-1.5 rounded border border-slate-200 text-xs font-semibold {% if rule1_page <= 1 %}text-slate-300 pointer-events-none{% else %}text-slate-700 hover:bg-slate-100{% endif %}">Prev</a>
+                            <span id="rule1-page-display" class="px-2 text-xs font-medium text-slate-600">Page {{ rule1_page }} of {{ total_rule1_pages }}</span>
+                            <a id="rule1-next" href="?rule1_page={{ rule1_next }}&rule2_page={{ rule2_page }}" class="optimizer-pagination-link px-2.5 py-1.5 rounded border border-slate-200 text-xs font-semibold {% if rule1_page >= total_rule1_pages %}text-slate-300 pointer-events-none{% else %}text-slate-700 hover:bg-slate-100{% endif %}">Next</a>
+                        </nav>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="flex-1 overflow-auto p-0 relative">
+                    {% if rr.azure_error %}
+                    <div
+                        class="absolute inset-0 p-8 text-center text-amber-700 bg-amber-50 flex flex-col justify-center items-center">
+                        <svg class="w-10 h-10 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                            </path>
+                        </svg>
+                        <p class="font-medium text-base">{{ rule_results.azure_error }}</p>
+                    </div>
+                    {% elif rule1_keys %}
+                    <table class="min-w-full divide-y divide-slate-200 text-left">
+                        <thead class="bg-white sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                {% for key in rule1_keys %}
+                                <th
+                                    class="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap bg-slate-50">
+                                    {{ key }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody id="rule1-tbody" class="bg-white divide-y divide-slate-100">
+                            {% for row in azure_payg_page %}
+                            <tr class="hover:bg-teal-50/30 transition-colors">
+                                {% for val in row %}
+                                <td class="px-6 py-3.5 text-sm text-slate-700 whitespace-nowrap">{{ val|default:"—" }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div
+                        class="absolute inset-0 p-8 flex flex-col justify-center items-center text-slate-400 bg-slate-50/50">
+                        <svg class="w-12 h-12 mb-3 text-slate-300" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+                            </path>
+                        </svg>
+                        <p class="text-base font-bold text-slate-500">No candidates identified for Rule 1</p>
+                        <p class="text-sm mt-1">All Azure environments currently comply with PAYG licensing strategy.
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- RULE 2: Retired Devices -->
+        <div id="panel-rule2" class="tab-content-panel absolute inset-0 flex flex-col p-6 overflow-y-auto"
+            data-tab="rule2">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-shrink-0 mb-6">
+                <!-- Insight Card -->
+                <div
+                    class="col-span-1 lg:col-span-1 bg-gradient-to-br from-amber-600 to-orange-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden flex flex-col">
+                    <div class="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
+                        <svg class="w-32 h-32 transform translate-x-4 -translate-y-4" fill="currentColor"
+                            viewBox="0 0 24 24">
+                            <path
+                                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                        </svg>
+                    </div>
+                    <div class="relative z-10 flex-1 flex flex-col">
+                        <h2 class="text-lg font-bold mb-2">Retired but Reporting</h2>
+                        <div class="flex items-baseline gap-2 mb-4 drop-shadow-sm">
+                            <span class="text-5xl font-extrabold tracking-tight">{{ retired_count }}</span>
+                            <span class="text-orange-100 font-medium">devices</span>
+                        </div>
+                        <p class="text-sm text-orange-100 leading-relaxed mb-6">These devices are marked as retired in
+                            your Configuration Management Database (CMDB) but are still reporting software
+                            installations. Act immediately to reconcile CMDB data quality and verify safe
+                            decommissioning.</p>
+
+                        {% if rr.retired_devices %}
+                        <div class="mt-auto">
+                            <a href="{% url 'optimizer:download_rule_data' 'rule2' %}"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-orange-900 rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 w-max">
+                                <svg class="w-4 h-4 text-orange-600" fill="none" stroke="currentColor"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                </svg>
+                                Export Device List
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="col-span-1 lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Status Comparison</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_retired %}<div id="chart-chart_retired" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_retired %}<img src="data:image/{{ chart_formats.chart_retired|default:'gif' }};base64,{{ chart_images.chart_retired }}" alt="Status" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Risk By Environment</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_retired_env %}<div id="chart-chart_retired_env" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_retired_env %}<img src="data:image/{{ chart_formats.chart_retired_env|default:'gif' }};base64,{{ chart_images.chart_retired_env }}" alt="Risk by env" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Retired Still Running Software</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_retired_services %}<div id="chart-chart_retired_services" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_retired_services %}<img src="data:image/png;base64,{{ chart_images.chart_retired_services }}" alt="Retired services" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Table -->
+            <div class="flex-1 min-h-[200px] bg-white rounded-lg border border-slate-200 shadow-sm flex flex-col overflow-hidden mt-3">
+                <div class="px-3 py-2 border-b border-slate-200 bg-slate-50 flex justify-between items-center flex-wrap gap-1">
+                    <h3 class="text-xs font-bold text-[#1f2937]">Raw Retired Device Data</h3>
+                    <div class="flex items-center gap-3">
+                        <span class="px-3 py-1 bg-slate-200/50 text-slate-600 rounded-lg text-xs font-bold">Total: {{ retired_count }}</span>
+                        {% if total_rule2_pages > 1 and rr.retired_devices %}
+                        <nav class="flex items-center gap-1" aria-label="Rule 2 pagination" data-rule="2" data-current-page="{{ rule2_page }}" data-total-pages="{{ total_rule2_pages }}" data-other-page="{{ rule1_page }}">
+                            <a id="rule2-prev" href="?rule1_page={{ rule1_page }}&rule2_page={{ rule2_prev }}" class="optimizer-pagination-link px-2.5 py-1.5 rounded border border-slate-200 text-xs font-semibold {% if rule2_page <= 1 %}text-slate-300 pointer-events-none{% else %}text-slate-700 hover:bg-slate-100{% endif %}">Prev</a>
+                            <span id="rule2-page-display" class="px-2 text-xs font-medium text-slate-600">Page {{ rule2_page }} of {{ total_rule2_pages }}</span>
+                            <a id="rule2-next" href="?rule1_page={{ rule1_page }}&rule2_page={{ rule2_next }}" class="optimizer-pagination-link px-2.5 py-1.5 rounded border border-slate-200 text-xs font-semibold {% if rule2_page >= total_rule2_pages %}text-slate-300 pointer-events-none{% else %}text-slate-700 hover:bg-slate-100{% endif %}">Next</a>
+                        </nav>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="flex-1 overflow-auto p-0 relative">
+                    {% if rr.retired_error %}
+                    <div
+                        class="absolute inset-0 p-8 text-center text-amber-700 bg-amber-50 flex flex-col justify-center items-center">
+                        <svg class="w-10 h-10 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                            </path>
+                        </svg>
+                        <p class="font-medium text-base">{{ rule_results.retired_error }}</p>
+                    </div>
+                    {% elif rule2_keys %}
+                    <table class="min-w-full divide-y divide-slate-200 text-left">
+                        <thead class="bg-white sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                {% for key in rule2_keys %}
+                                <th
+                                    class="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap bg-slate-50">
+                                    {{ key }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody id="rule2-tbody" class="bg-white divide-y divide-slate-100">
+                            {% for row in retired_devices_page %}
+                            <tr class="hover:bg-amber-50/40 transition-colors">
+                                {% for val in row %}
+                                <td class="px-6 py-3.5 text-sm text-slate-700 whitespace-nowrap">{{ val|default:"—" }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div
+                        class="absolute inset-0 p-8 flex flex-col justify-center items-center text-slate-400 bg-slate-50/50">
+                        <svg class="w-12 h-12 mb-3 text-emerald-400" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <p class="text-base font-bold text-slate-500">No retired devices found with active
+                            installations.</p>
+                        <p class="text-sm mt-1 text-slate-400">Great job maintaining CMDB data quality!</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- COMBINED -->
+        <div id="panel-combined" class="tab-content-panel absolute inset-0 flex flex-col p-6 overflow-y-auto"
+            data-tab="combined">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+                <div class="col-span-1 lg:col-span-1 grid grid-cols-1 gap-6">
+                    <div
+                        class="bg-gradient-to-br from-blue-900 to-indigo-900 text-white p-6 rounded-2xl shadow-md relative overflow-hidden">
+                        <div class="absolute -right-4 -top-4 opacity-20"><svg class="w-24 h-24" fill="currentColor"
+                                viewBox="0 0 24 24">
+                                <path
+                                    d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+                                </path>
+                            </svg></div>
+                        <h3 class="text-xs font-bold text-indigo-200 uppercase tracking-widest mb-1 relative z-10">Total
+                            License Demand</h3>
+                        <p class="text-4xl font-extrabold relative z-10">{{ total_demand_quantity }}</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-1.5 h-full bg-teal-500"></div>
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">PAYG Candidates</h3>
+                        <p class="text-4xl font-extrabold text-teal-600">{{ azure_payg_count }}</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-1.5 h-full bg-amber-500"></div>
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Retired Risks</h3>
+                        <p class="text-4xl font-extrabold text-amber-600">{{ retired_count }}</p>
+                    </div>
+                    <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 border-dashed shadow-sm">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Est. Cost Analysis
+                        </h3>
+                        <p class="text-3xl font-extrabold text-slate-300">TBD</p>
+                        <p class="text-xs text-slate-400 font-medium mt-2">Requires price configuration mapping</p>
+                    </div>
+                </div>
+
+                <div class="col-span-1 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Demand by Product Line</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_demand %}<div id="chart-chart_demand" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_demand %}<img src="data:image/{{ chart_formats.chart_demand|default:'gif' }};base64,{{ chart_images.chart_demand }}" alt="Demand" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Cost Projection Matrix</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_cost %}<div id="chart-chart_cost" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_cost %}<img src="data:image/{{ chart_formats.chart_cost|default:'gif' }};base64,{{ chart_images.chart_cost }}" alt="Cost" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Optimization vs Risk</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_overview %}<div id="chart-chart_overview" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_overview %}<img src="data:image/{{ chart_formats.chart_overview|default:'gif' }};base64,{{ chart_images.chart_overview }}" alt="Overview" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Global Device Fleet State</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_devices %}<div id="chart-chart_devices" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_devices %}<img src="data:image/{{ chart_formats.chart_devices|default:'gif' }};base64,{{ chart_images.chart_devices }}" alt="Fleet" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">License Cost (Donut)</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_license_cost_donut %}<div id="chart-chart_license_cost_donut" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_license_cost_donut %}<img src="data:image/{{ chart_formats.chart_license_cost_donut|default:'png' }};base64,{{ chart_images.chart_license_cost_donut }}" alt="Cost donut" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Environment Distribution</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_env_pie %}<div id="chart-chart_env_pie" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_env_pie %}<img src="data:image/{{ chart_formats.chart_env_pie|default:'gif' }};base64,{{ chart_images.chart_env_pie }}" alt="Environment" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Top 10 by Cost</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_top10_cost %}<div id="chart-chart_top10_cost" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_top10_cost %}<img src="data:image/{{ chart_formats.chart_top10_cost|default:'png' }};base64,{{ chart_images.chart_top10_cost }}" alt="Top 10" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg p-3 border border-slate-200 shadow-sm flex flex-col min-h-[260px] overflow-hidden md:col-span-2">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Cost Before vs After (Waterfall)</h3>
+                        <div class="chart-container flex-1 min-h-[200px] w-full">{% if chart_specs.chart_waterfall %}<div id="chart-chart_waterfall" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_waterfall %}<img src="data:image/png;base64,{{ chart_images.chart_waterfall }}" alt="Waterfall" class="max-w-full h-auto" style="max-height:200px;">{% else %}<div class="text-slate-400 text-xs py-4">No chart data</div>{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DASHBOARD: Executive Summary + Charts + AI Insights + Rule Tables -->
+        <div id="panel-dashboard" class="tab-content-panel absolute inset-0 flex flex-col p-6 overflow-y-auto"
+            data-tab="dashboard" style="padding-bottom: 2rem;">
+            <h2 class="text-lg font-bold text-slate-800 mb-3 border-b border-slate-200 pb-2">Executive Summary</h2>
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 flex-shrink-0 mb-6">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Total Devices Analyzed</h3>
+                    <p class="text-2xl font-extrabold text-slate-900">{{ total_devices_analyzed|default:0 }}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Total SQL License Demand</h3>
+                    <p class="text-2xl font-extrabold text-slate-900">{{ total_demand_quantity }}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Total Current License Cost</h3>
+                    <p class="text-2xl font-extrabold text-slate-900">{{ total_license_cost|floatformat:0 }}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-emerald-100 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1">Potential Savings</h3>
+                    <p class="text-2xl font-extrabold text-emerald-700">{{ potential_savings|floatformat:0 }}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-teal-100 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-teal-700 uppercase tracking-wider mb-1">Azure PAYG Candidates</h3>
+                    <p class="text-2xl font-extrabold text-teal-600">{{ azure_payg_count }}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-amber-100 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-amber-700 uppercase tracking-wider mb-1">Retired Devices with Active Software</h3>
+                    <p class="text-2xl font-extrabold text-amber-600">{{ retired_count }}</p>
+                </div>
+            </div>
+
+            <div class="flex-shrink-0 mb-6">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 border-b border-slate-200 pb-2">Price distribution by license type</h2>
+                <p class="text-sm text-slate-600 mb-4">Cost and quantity by Standard, Developer, and Enterprise (from Helpful Reports sheet 5 or from Prices + Demand sheets).</p>
+                {% if price_distribution %}
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {% for item in price_distribution %}
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5
+                        {% if item.type == 'Standard' %}border-l-4 border-l-blue-500
+                        {% elif item.type == 'Developer' %}border-l-4 border-l-emerald-500
+                        {% elif item.type == 'Enterprise' %}border-l-4 border-l-violet-500
+                        {% else %}border-l-4 border-l-slate-400{% endif %}">
+                        <h3 class="text-sm font-bold text-slate-800 mb-2">{{ item.type }}</h3>
+                        <p class="text-2xl font-extrabold text-slate-900">{{ item.quantity }} <span class="text-xs font-normal text-slate-500">qty</span></p>
+                        <p class="text-sm text-slate-600 mt-1">Total cost: <span class="font-semibold">{{ item.total_cost|floatformat:2 }}</span></p>
+                        <p class="text-xs text-slate-500">Avg price: {{ item.avg_price|floatformat:2 }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-slate-500 text-sm py-4">No price distribution data. Add a Helpful Reports sheet (sheet 5) with columns: Edition (Product), Sum of Quantity (effective), Sum of Total license price — or ensure Prices and Demand sheets use product names containing Standard/Developer/Enterprise.</p>
+                {% endif %}
+            </div>
+
+            <div class="flex-shrink-0 mb-6">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 border-b border-slate-200 pb-2">Charts &amp; visualizations</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">License Cost Distribution</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_license_cost_donut %}<div id="chart-dash-chart_license_cost_donut" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_license_cost_donut %}<img src="data:image/{{ chart_formats.chart_license_cost_donut|default:'png' }};base64,{{ chart_images.chart_license_cost_donut }}" alt="License cost" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Demand by Product</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_demand %}<div id="chart-dash-chart_demand" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_demand %}<img src="data:image/{{ chart_formats.chart_demand|default:'png' }};base64,{{ chart_images.chart_demand }}" alt="Demand" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">PAYG by Hosting Zone</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_azure_by_zone_bar %}<div id="chart-dash-chart_azure_by_zone_bar" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_azure_by_zone_bar %}<img src="data:image/{{ chart_formats.chart_azure_by_zone_bar|default:'png' }};base64,{{ chart_images.chart_azure_by_zone_bar }}" alt="PAYG by zone" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">BYOL vs PAYG</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_byol_vs_payg %}<div id="chart-dash-chart_byol_vs_payg" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_byol_vs_payg %}<img src="data:image/png;base64,{{ chart_images.chart_byol_vs_payg }}" alt="BYOL vs PAYG" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Retired Still Running Software</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_retired_services %}<div id="chart-dash-chart_retired_services" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_retired_services %}<img src="data:image/png;base64,{{ chart_images.chart_retired_services }}" alt="Retired services" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">CPU Core Distribution</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_cpu_histogram %}<div id="chart-dash-chart_cpu_histogram" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_cpu_histogram %}<img src="data:image/png;base64,{{ chart_images.chart_cpu_histogram }}" alt="CPU histogram" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Environment Distribution</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_env_pie %}<div id="chart-dash-chart_env_pie" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_env_pie %}<img src="data:image/{{ chart_formats.chart_env_pie|default:'png' }};base64,{{ chart_images.chart_env_pie }}" alt="Environment" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Top 10 by Cost</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_top10_cost %}<div id="chart-dash-chart_top10_cost" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_top10_cost %}<img src="data:image/{{ chart_formats.chart_top10_cost|default:'png' }};base64,{{ chart_images.chart_top10_cost }}" alt="Top 10 cost" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                    <div class="chart-card bg-white rounded-lg border border-slate-200 p-3 shadow-sm min-h-[260px] overflow-hidden md:col-span-2">
+                        <h3 class="text-xs font-bold text-[#1f2937] mb-2 flex-shrink-0">Cost Before vs After</h3>
+                        <div class="chart-container min-h-[200px] w-full">{% if chart_specs.chart_waterfall %}<div id="chart-dash-chart_waterfall" class="plotly-chart w-full" style="min-height:200px;"></div>{% elif chart_images.chart_waterfall %}<img src="data:image/png;base64,{{ chart_images.chart_waterfall }}" alt="Waterfall" class="max-w-full h-auto" style="max-height:200px;">{% else %}<span class="text-slate-400 text-sm">No data</span>{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-shrink-0 mb-6">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 border-b border-slate-200 pb-2">AI Generated Insight Panel</h2>
+                <p class="text-sm text-slate-600 mb-3">AI-generated recommendations based on your license data (Developer / Standard / Enterprise distribution, PAYG candidates, and retired devices).</p>
+                <div id="dashboard-ai-recommendations" class="dashboard-ai-content bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm text-slate-700 prose prose-slate max-w-none prose-headings:text-slate-900 prose-p:my-2 prose-ul:my-2 prose-li:my-0.5"></div>
+                <div id="dashboard-cost-tips-fallback" class="hidden">
+                    {% if cost_reduction_tips %}
+                    <ul class="space-y-2 mt-3">
+                        {% for tip in cost_reduction_tips %}
+                        <li class="flex items-start gap-2 text-sm text-slate-700 bg-emerald-50/50 border border-emerald-100 rounded-lg px-4 py-3">
+                            <svg class="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span>{{ tip }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="text-slate-500 text-sm mt-3">Review PAYG candidates and retired devices to reduce over-licensing. Use Developer for dev/test and Standard/Enterprise only where needed. Configure Azure OpenAI for AI-generated cost reduction and server conversion recommendations.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {{ cost_reduction_ai_recommendations|default:""|json_script:"cost-reduction-ai-text" }}
+            <script>
+            (function() {
+                var el = document.getElementById('cost-reduction-ai-text');
+                var raw = (el && el.textContent) ? (function() { try { return JSON.parse(el.textContent); } catch(e) { return ''; } })() : '';
+                var container = document.getElementById('dashboard-ai-recommendations');
+                var fallback = document.getElementById('dashboard-cost-tips-fallback');
+                if (container) {
+                    if (raw && typeof marked !== 'undefined') {
+                        container.innerHTML = (marked.parse || marked)(raw, { gfm: true });
+                        if (fallback) fallback.classList.add('hidden');
+                    } else {
+                        if (raw) container.textContent = raw;
+                        else {
+                            container.classList.add('hidden');
+                            if (fallback) { fallback.classList.remove('hidden'); fallback.style.display = 'block'; }
+                        }
+                    }
+                }
+            })();
+            </script>
+
+            <div class="flex-shrink-0 mb-6">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 border-b border-slate-200 pb-2">Rule Results Tables</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <h3 class="text-sm font-bold text-slate-800 px-4 py-3 bg-slate-50 border-b border-slate-200">Rule 1: Azure PAYG (Device, Hosting Zone, CPU Cores, Potential Savings)</h3>
+                        <div class="overflow-x-auto max-h-48 overflow-y-auto">
+                            {% if rule1_keys and azure_payg_page %}
+                            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                                <thead class="bg-slate-50 sticky top-0"><tr>{% for key in rule1_keys %}<th class="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase">{{ key }}</th>{% endfor %}</tr></thead>
+                                <tbody class="divide-y divide-slate-100">{% for row in azure_payg_page|slice:":5" %}<tr class="hover:bg-slate-50">{% for val in row %}<td class="px-3 py-2 text-slate-700">{{ val|default:"—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+                            </table>
+                            {% if total_rule1_pages %}<p class="text-xs text-slate-500 px-3 py-2">Showing first 5 rows. Switch to <strong>Rule 1: Azure PAYG</strong> tab for full table.</p>{% endif %}
+                            {% else %}<p class="p-4 text-slate-500 text-sm">No Rule 1 data.</p>{% endif %}
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <h3 class="text-sm font-bold text-slate-800 px-4 py-3 bg-slate-50 border-b border-slate-200">Rule 2: Retired Devices (Device, Service, Environment, Issue)</h3>
+                        <div class="overflow-x-auto max-h-48 overflow-y-auto">
+                            {% if rule2_keys and retired_devices_page %}
+                            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                                <thead class="bg-slate-50 sticky top-0"><tr>{% for key in rule2_keys %}<th class="px-3 py-2 text-left text-xs font-semibold text-slate-600 uppercase">{{ key }}</th>{% endfor %}</tr></thead>
+                                <tbody class="divide-y divide-slate-100">{% for row in retired_devices_page|slice:":5" %}<tr class="hover:bg-slate-50">{% for val in row %}<td class="px-3 py-2 text-slate-700">{{ val|default:"—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+                            </table>
+                            {% if total_rule2_pages %}<p class="text-xs text-slate-500 px-3 py-2">Showing first 5 rows. Switch to <strong>Rule 2: Retired Devices</strong> tab for full table.</p>{% endif %}
+                            {% else %}<p class="p-4 text-slate-500 text-sm">No Rule 2 data.</p>{% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 min-h-0">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 border-b border-slate-200 pb-2">License optimization: reduce or increase to save costs</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-0">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-3 bg-blue-50 border-b border-blue-100">
+                            <h3 class="text-sm font-bold text-blue-900">Standard licenses</h3>
+                        </div>
+                        <div class="p-5 space-y-3 text-sm">
+                            <p class="text-slate-600"><strong>Reduce:</strong> Move {{ azure_payg_count }} PAYG candidates to Azure Pay-As-You-Go to lower standard license count and cost.</p>
+                            <p class="text-slate-600"><strong>Increase:</strong> Only where production workloads require full standard; avoid over-licensing.</p>
+                            <p class="text-xs text-slate-500 mt-2">Target: align standard count with actual production demand.</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-3 bg-emerald-50 border-b border-emerald-100">
+                            <h3 class="text-sm font-bold text-emerald-900">Developer licenses</h3>
+                        </div>
+                        <div class="p-5 space-y-3 text-sm">
+                            <p class="text-slate-600"><strong>Increase:</strong> Use developer editions for dev/test instead of standard/enterprise to cut cost.</p>
+                            <p class="text-slate-600"><strong>Reduce:</strong> Remove developer licenses for retired or unused environments (e.g. {{ retired_count }} retired devices).</p>
+                            <p class="text-xs text-slate-500 mt-2">Target: dev/test on developer licenses only; no production.</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-3 bg-violet-50 border-b border-violet-100">
+                            <h3 class="text-sm font-bold text-violet-900">Enterprise licenses</h3>
+                        </div>
+                        <div class="p-5 space-y-3 text-sm">
+                            <p class="text-slate-600"><strong>Reduce:</strong> Migrate eligible workloads to PAYG or standard where enterprise features are not required.</p>
+                            <p class="text-slate-600"><strong>Increase:</strong> Only for systems that need enterprise features; consolidate to avoid duplicate licensing.</p>
+                            <p class="text-xs text-slate-500 mt-2">Target: enterprise only where needed; use total demand ({{ total_demand_quantity }}) to right-size.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Spacer: margin between Standard/Developer/Enterprise cards and bottom of dashboard tab -->
+            <div class="flex-shrink-0" style="height: 5rem; min-height: 5rem;"></div>
+        </div>
+
+    </div>
+    {% endwith %}
+</div>
+
+{{ rule1_data_json|json_script:"rule1-data" }}
+{{ rule2_data_json|json_script:"rule2-data" }}
+{{ chart_specs|json_script:"chart-specs-data" }}
+
+<style>
+    .tab-content-panel {
+        display: none !important;
+    }
+
+    .tab-content-panel.active-panel {
+        display: flex !important;
+        animation: fadeIn 0.3s ease-out;
+    }
+
+    .optimizer-tab-link.tab-active {
+        background-color: #0f172a;
+        color: white;
+        box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.1), 0 2px 4px -1px rgba(15, 23, 42, 0.06);
+    }
+
+    .optimizer-tab-link.tab-inactive {
+        background-color: transparent;
+        color: #475569;
+    }
+
+    .optimizer-tab-link.tab-inactive:hover {
+        background-color: #e2e8f0;
+        color: #0f172a;
+    }
+
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(5px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .chart-container {
+        animation: chartReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        overflow: hidden;
+        width: 100%;
+        max-width: 100%;
+        min-height: 0;
+    }
+
+    .chart-card {
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .chart-card .chart-container {
+        flex: 1 1 auto;
+    }
+
+    .plotly-chart {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: hidden;
+        min-height: 200px;
+        max-height: 240px;
+    }
+
+    .plotly-chart .svg-container,
+    .plotly-chart .plot-container,
+    .plotly-chart .main-svg {
+        max-width: 100% !important;
+    }
+
+    .plotly-chart .modebar {
+        margin-top: 2px;
+    }
+
+    @keyframes chartReveal {
+        from {
+            opacity: 0;
+            transform: scale(0.96);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Render interactive Plotly charts (hover tooltips, responsive)
+        var specsEl = document.getElementById('chart-specs-data');
+        if (specsEl && typeof Plotly !== 'undefined') {
+            try {
+                var chartSpecs = JSON.parse(specsEl.textContent || '{}');
+                var plotlyConfig = { responsive: true, displayModeBar: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
+                for (var id in chartSpecs) {
+                    if (!chartSpecs.hasOwnProperty(id) || !chartSpecs[id] || !chartSpecs[id].data) continue;
+                    var spec = chartSpecs[id];
+                    var ids = ['chart-' + id, 'chart-dash-' + id];
+                    for (var i = 0; i < ids.length; i++) {
+                        var el = document.getElementById(ids[i]);
+                        if (el) {
+                            Plotly.newPlot(el, spec.data, spec.layout || {}, plotlyConfig);
+                            Plotly.Plots.resize(el);
+                        }
+                    }
+                }
+                setTimeout(function () {
+                    for (var id in chartSpecs) {
+                        if (!chartSpecs.hasOwnProperty(id) || !chartSpecs[id]) continue;
+                        var ids = ['chart-' + id, 'chart-dash-' + id];
+                        for (var i = 0; i < ids.length; i++) {
+                            var el = document.getElementById(ids[i]);
+                            if (el && typeof Plotly !== 'undefined' && Plotly.Plots.resize) Plotly.Plots.resize(el);
+                        }
+                    }
+                }, 100);
+            } catch (e) { console.warn('Plotly charts init:', e); }
+        }
+
+        var validTabs = ['rule1', 'rule2', 'combined', 'dashboard'];
+        window.setOptimizerTab = function (tabId) {
+            validTabs.forEach(function (id) {
+                var linkEl = document.getElementById('tablink-' + id);
+                var panelEl = document.getElementById('panel-' + id);
+                if (id === tabId) {
+                    if (linkEl) { linkEl.classList.add('tab-active'); linkEl.classList.remove('tab-inactive'); }
+                    if (panelEl) panelEl.classList.add('active-panel');
+                    if (history.replaceState) history.replaceState(null, null, '#' + id);
+                    else window.location.hash = '#' + id;
+                } else {
+                    if (linkEl) { linkEl.classList.remove('tab-active'); linkEl.classList.add('tab-inactive'); }
+                    if (panelEl) panelEl.classList.remove('active-panel');
+                }
+            });
+        };
+        var currentHash = (window.location.hash || '').replace('#', '');
+        if (!validTabs.includes(currentHash)) currentHash = 'rule1';
+        window.setOptimizerTab(currentHash);
+        window.addEventListener('hashchange', function () {
+            var id = (window.location.hash || '').replace('#', '');
+            if (validTabs.includes(id)) window.setOptimizerTab(id);
+        });
+
+        // Client-side pagination (no full page reload)
+        var PER_PAGE = 7;
+        var rule1DataEl = document.getElementById('rule1-data');
+        var rule2DataEl = document.getElementById('rule2-data');
+        var rule1Data = rule1DataEl ? JSON.parse(rule1DataEl.textContent) : [];
+        var rule2Data = rule2DataEl ? JSON.parse(rule2DataEl.textContent) : [];
+        var nav1 = document.querySelector('nav[data-rule="1"]');
+        var nav2 = document.querySelector('nav[data-rule="2"]');
+        var rule1Page = nav1 ? parseInt(nav1.getAttribute('data-current-page'), 10) : 1;
+        var rule2Page = nav2 ? parseInt(nav2.getAttribute('data-current-page'), 10) : 1;
+        var totalRule1Pages = nav1 ? parseInt(nav1.getAttribute('data-total-pages'), 10) : 1;
+        var totalRule2Pages = nav2 ? parseInt(nav2.getAttribute('data-total-pages'), 10) : 1;
+        var basePath = window.location.pathname;
+
+        function safeText(val) {
+            if (val === null || val === undefined || val === '') return '—';
+            return String(val);
+        }
+
+        function escapeHtml(s) {
+            var div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+
+        function renderTableBody(tbodyId, data, page, rowClass) {
+            var tbody = document.getElementById(tbodyId);
+            if (!tbody) return;
+            var start = (page - 1) * PER_PAGE;
+            var slice = data.slice(start, start + PER_PAGE);
+            var html = '';
+            for (var i = 0; i < slice.length; i++) {
+                var row = slice[i];
+                html += '<tr class="' + rowClass + '">';
+                for (var j = 0; j < row.length; j++) {
+                    html += '<td class="px-6 py-3.5 text-sm text-slate-700 whitespace-nowrap">' + escapeHtml(safeText(row[j])) + '</td>';
+                }
+                html += '</tr>';
+            }
+            tbody.innerHTML = html;
+        }
+
+        function updatePagination(rule, page, totalPages, otherPage) {
+            var prefix = rule === 1 ? 'rule1' : 'rule2';
+            var display = document.getElementById(prefix + '-page-display');
+            var prevLink = document.getElementById(prefix + '-prev');
+            var nextLink = document.getElementById(prefix + '-next');
+            if (display) display.textContent = 'Page ' + page + ' of ' + totalPages;
+            var query = rule === 1 ? '?rule1_page=' + page + '&rule2_page=' + otherPage : '?rule1_page=' + otherPage + '&rule2_page=' + page;
+            if (prevLink) {
+                prevLink.href = basePath + (rule === 1 ? '?rule1_page=' + (page - 1) + '&rule2_page=' + otherPage : '?rule1_page=' + otherPage + '&rule2_page=' + (page - 1));
+                prevLink.classList.toggle('text-slate-300', page <= 1);
+                prevLink.classList.toggle('pointer-events-none', page <= 1);
+                prevLink.classList.toggle('text-slate-700', page > 1);
+                prevLink.classList.toggle('hover:bg-slate-100', page > 1);
+            }
+            if (nextLink) {
+                nextLink.href = basePath + (rule === 1 ? '?rule1_page=' + (page + 1) + '&rule2_page=' + otherPage : '?rule1_page=' + otherPage + '&rule2_page=' + (page + 1));
+                nextLink.classList.toggle('text-slate-300', page >= totalPages);
+                nextLink.classList.toggle('pointer-events-none', page >= totalPages);
+                nextLink.classList.toggle('text-slate-700', page < totalPages);
+                nextLink.classList.toggle('hover:bg-slate-100', page < totalPages);
+            }
+        }
+
+        function updateUrl() {
+            var q = '?rule1_page=' + rule1Page + '&rule2_page=' + rule2Page;
+            if (history.replaceState) history.replaceState(null, '', basePath + q);
+        }
+
+        function onRule1Prev(e) {
+            e.preventDefault();
+            if (rule1Page <= 1) return;
+            rule1Page--;
+            renderTableBody('rule1-tbody', rule1Data, rule1Page, 'hover:bg-teal-50/30 transition-colors');
+            updatePagination(1, rule1Page, totalRule1Pages, rule2Page);
+            updateUrl();
+        }
+        function onRule1Next(e) {
+            e.preventDefault();
+            if (rule1Page >= totalRule1Pages) return;
+            rule1Page++;
+            renderTableBody('rule1-tbody', rule1Data, rule1Page, 'hover:bg-teal-50/30 transition-colors');
+            updatePagination(1, rule1Page, totalRule1Pages, rule2Page);
+            updateUrl();
+        }
+        function onRule2Prev(e) {
+            e.preventDefault();
+            if (rule2Page <= 1) return;
+            rule2Page--;
+            renderTableBody('rule2-tbody', rule2Data, rule2Page, 'hover:bg-amber-50/40 transition-colors');
+            updatePagination(2, rule2Page, totalRule2Pages, rule1Page);
+            updateUrl();
+        }
+        function onRule2Next(e) {
+            e.preventDefault();
+            if (rule2Page >= totalRule2Pages) return;
+            rule2Page++;
+            renderTableBody('rule2-tbody', rule2Data, rule2Page, 'hover:bg-amber-50/40 transition-colors');
+            updatePagination(2, rule2Page, totalRule2Pages, rule1Page);
+            updateUrl();
+        }
+
+        var r1Prev = document.getElementById('rule1-prev');
+        var r1Next = document.getElementById('rule1-next');
+        var r2Prev = document.getElementById('rule2-prev');
+        var r2Next = document.getElementById('rule2-next');
+        if (r1Prev) r1Prev.addEventListener('click', onRule1Prev);
+        if (r1Next) r1Next.addEventListener('click', onRule1Next);
+        if (r2Prev) r2Prev.addEventListener('click', onRule2Prev);
+        if (r2Next) r2Next.addEventListener('click', onRule2Next);
+    });
+</script>
+{% endblock %}
