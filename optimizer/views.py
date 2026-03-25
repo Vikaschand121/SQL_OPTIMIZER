@@ -23,8 +23,9 @@ from django.utils import timezone
 import pandas as pd
 from optimizer.models import AnalysisSession
 from optimizer.forms import SignUpForm
-from optimizer.services.analysis_service import run_analysis, get_sheet_config, build_dashboard_context
-from optimizer.services.report_export import export_pdf, export_docx
+from optimizer.services.analysis_service import run_analysis, get_sheet_config, build_dashboard_context, _build_payg_zone_breakdown
+from optimizer.services.excel_processor import ExcelProcessor
+from optimizer.services.report_export import export_pdf, export_docx, normalize_report_title_text
 
 try:
     from optimizer.services.plotly_charts import get_all_plotly_specs
@@ -65,13 +66,67 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_REPORT_FORMATS = frozenset({"pdf", "docx"})
 ALLOWED_RULE_IDS = frozenset({"rule1", "rule2"})
+PAYG_ZONE_BREAKDOWN_LABELS = ["Public Cloud", "Private Cloud AVS"]
 
 
-def _get_analysis_context(request):
-    """
-    Load analysis context from DB by session's analysis_id. Check TTL and ownership.
-    Returns (context dict, None) or (None, redirect_response).
-    """
+def _normalize_analysis_context(analysis):
+    """Return a predictable render context from a persisted analysis record."""
+    raw_context = analysis.result_data if isinstance(analysis.result_data, dict) else {}
+    context = dict(raw_context)
+    context["rule_results"] = context.get("rule_results") or {}
+    context["license_metrics"] = context.get("license_metrics") or {}
+    context["sheet_names_used"] = context.get("sheet_names_used") or {}
+    context["file_name"] = context.get("file_name") or analysis.file_name or ""
+    context["total_devices_analyzed"] = int(context.get("total_devices_analyzed", 0) or 0)
+    return context
+
+
+def _get_analysis_file_path(analysis):
+    """Resolve the persisted upload path for an analysis record when it still exists on disk."""
+    if not analysis or not analysis.file_path:
+        return None
+    upload_dir = getattr(settings, "MEDIA_ROOT", None) or os.path.join(settings.BASE_DIR, "uploads")
+    candidate = os.path.join(upload_dir, analysis.file_path)
+    return candidate if os.path.exists(candidate) else None
+
+
+def _ensure_payg_zone_breakdown(analysis, context):
+    """Backfill payg zone breakdown from the stored upload when older analyses do not have it yet."""
+    rule_results = context.get("rule_results") or {}
+    payg_zone_breakdown = rule_results.get("payg_zone_breakdown") or {}
+    existing_labels = list(payg_zone_breakdown.get("labels") or [])
+    has_current = isinstance(payg_zone_breakdown.get("current"), list) and len(payg_zone_breakdown.get("current")) == len(PAYG_ZONE_BREAKDOWN_LABELS)
+    has_estimated = isinstance(payg_zone_breakdown.get("estimated"), list) and len(payg_zone_breakdown.get("estimated")) == len(PAYG_ZONE_BREAKDOWN_LABELS)
+    if existing_labels == PAYG_ZONE_BREAKDOWN_LABELS and has_current and has_estimated:
+        return context
+
+    file_path = _get_analysis_file_path(analysis)
+    if not file_path:
+        return context
+
+    try:
+        sheets = get_sheet_config()
+        data = ExcelProcessor(
+            sheet_installations=sheets["installations"],
+            sheet_demand=sheets["demand"],
+            sheet_prices=sheets["prices"],
+            sheet_optimization=sheets["optimization"],
+            sheet_helpful_reports=sheets.get("helpful_reports"),
+        ).load_file(file_path)
+        installations_df = data.get("installations")
+        if isinstance(installations_df, pd.DataFrame):
+            rule_results["payg_zone_breakdown"] = _build_payg_zone_breakdown(
+                installations_df,
+                rule_results.get("azure_payg") or [],
+            )
+            context["rule_results"] = rule_results
+    except Exception as e:
+        logger.warning("PAYG zone breakdown backfill failed for analysis_id=%s: %s", getattr(analysis, "id", None), e)
+    return context
+
+
+def _get_analysis_record(request):
+    """Load the current persisted analysis record and enforce ownership/TTL checks."""
     analysis_id = request.session.get("optimizer_analysis_id")
     if not analysis_id:
         return None, redirect("optimizer:home")
@@ -87,10 +142,29 @@ def _get_analysis_context(request):
         if timezone.now() - analysis.created_at > timedelta(seconds=ttl):
             messages.info(request, "This analysis has expired. Please upload a new file.")
             return None, redirect("optimizer:home")
-    context = analysis.result_data or {}
-    if not context:
+    return analysis, None
+
+
+def _get_analysis_context(request):
+    """
+    Load analysis context from DB by session's analysis_id. Check TTL and ownership.
+    Returns (context dict, None) or (None, redirect_response).
+    """
+    analysis, redir = _get_analysis_record(request)
+    if redir is not None:
+        return None, redir
+    raw_context = analysis.result_data if isinstance(analysis.result_data, dict) else {}
+    if not raw_context:
         return None, redirect("optimizer:home")
-    return context, None
+    return _normalize_analysis_context(analysis), None
+
+
+def _get_page_number(request, param_name, default=1):
+    """Parse a positive integer query param with a safe fallback."""
+    try:
+        return max(1, int(request.GET.get(param_name, default)))
+    except (TypeError, ValueError):
+        return default
 
 
 def _validate_excel_upload(file_path, original_filename):
@@ -281,28 +355,42 @@ def upload(request):
 @login_required
 def results(request):
     """Unified results/dashboard: tabs (Rule 1, Rule 2, Combined), single screen."""
-    context, redir = _get_analysis_context(request)
+    analysis, redir = _get_analysis_record(request)
     if redir is not None:
         return redir
+    context = _normalize_analysis_context(analysis)
+    context = _ensure_payg_zone_breakdown(analysis, context)
 
     render_context = build_dashboard_context(context, getattr(request, "request_id", None))
-    # Pagination for Rule 1 and Rule 2 raw data (7 rows per page)
-    per_page = 7
+    render_context["rule_results"] = context["rule_results"]
+    render_context["license_metrics"] = context["license_metrics"]
+    render_context["file_name"] = context["file_name"]
+    render_context["sheet_names_used"] = context["sheet_names_used"]
+    render_context["analysis_id"] = analysis.id
+    render_context["analysis_status"] = analysis.status
+    render_context["analysis_source_file_name"] = context["file_name"]
+    render_context["analysis_sheet_names"] = context["sheet_names_used"]
+    render_context["analysis_created_at"] = timezone.localtime(analysis.created_at) if analysis.created_at else None
+
+    # Pagination for Rule 1 and Rule 2 raw data (6 rows per page, no scrolling)
+    per_page = 6
     rr = context.get("rule_results") or {}
     azure_full = rr.get("azure_payg") or []
     retired_full = rr.get("retired_devices") or []
-    rule1_page = max(1, int(request.GET.get("rule1_page", 1)))
-    rule2_page = max(1, int(request.GET.get("rule2_page", 1)))
+    requested_rule1_page = _get_page_number(request, "rule1_page")
+    requested_rule2_page = _get_page_number(request, "rule2_page")
     total_rule1_pages = max(1, (len(azure_full) + per_page - 1) // per_page)
     total_rule2_pages = max(1, (len(retired_full) + per_page - 1) // per_page)
+    rule1_page = min(requested_rule1_page, total_rule1_pages)
+    rule2_page = min(requested_rule2_page, total_rule2_pages)
     rule1_keys = list(azure_full[0].keys()) if azure_full else []
     rule2_keys = list(retired_full[0].keys()) if retired_full else []
     azure_slice = azure_full[(rule1_page - 1) * per_page : rule1_page * per_page]
     retired_slice = retired_full[(rule2_page - 1) * per_page : rule2_page * per_page]
     render_context["azure_payg_page"] = [[r.get(k) for k in rule1_keys] for r in azure_slice]
     render_context["retired_devices_page"] = [[r.get(k) for k in rule2_keys] for r in retired_slice]
-    render_context["rule1_page"] = min(rule1_page, total_rule1_pages)
-    render_context["rule2_page"] = min(rule2_page, total_rule2_pages)
+    render_context["rule1_page"] = rule1_page
+    render_context["rule2_page"] = rule2_page
     render_context["total_rule1_pages"] = total_rule1_pages
     render_context["total_rule2_pages"] = total_rule2_pages
     render_context["rule1_keys"] = rule1_keys
@@ -364,7 +452,9 @@ def report_page(request):
     context, redir = _get_analysis_context(request)
     if redir is not None:
         return redir
-    context.setdefault("title", "Optimization Report")
+    context.setdefault("title", "IT License and Cost Optimization Report")
+    if context.get("report_text"):
+        context["report_text"] = normalize_report_title_text(context["report_text"])
     return render(request, "optimizer/report.html", context)
 
 
@@ -385,17 +475,26 @@ def report_download(request, format_type):
         "total_license_cost": context.get("license_metrics", {}).get("total_license_cost", 0),
         "demand_row_count": 0,
     })
+    report_text = normalize_report_title_text(report_text)
+    report_export_context = {
+        "azure_payg_count": context.get("rule_results", {}).get("azure_payg_count", 0),
+        "retired_count": context.get("rule_results", {}).get("retired_count", 0),
+        "total_demand_quantity": context.get("license_metrics", {}).get("total_demand_quantity", 0),
+        "total_license_cost": context.get("license_metrics", {}).get("total_license_cost", 0),
+        "by_product": context.get("license_metrics", {}).get("by_product", []),
+    }
+    generated_at = timezone.localtime()
     analysis_id = request.session.get("optimizer_analysis_id")
     base_name = f"sql_license_optimization_report_{analysis_id or 'report'}"
     if format_type == "pdf":
-        content = export_pdf(report_text)
+        content = export_pdf(report_text, generated_at=generated_at, report_context=report_export_context)
         if content is None:
             return HttpResponse("PDF export not available (install reportlab).", status=501)
         response = HttpResponse(content, content_type="application/pdf")
         response["Content-Disposition"] = _safe_content_disposition(f"{base_name}.pdf")
         return response
     if format_type == "docx":
-        content = export_docx(report_text)
+        content = export_docx(report_text, generated_at=generated_at, report_context=report_export_context)
         if content is None:
             return HttpResponse("Word export not available (install python-docx).", status=501)
         response = HttpResponse(content, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")

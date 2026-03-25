@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,34 +34,76 @@
         .data-window th, .data-window td { padding: 2px 6px; white-space: nowrap; }
         .chart-container { height: 180px; min-height: 180px; position: relative; }
         .chart-container.h-24 { height: 6rem; min-height: 6rem; }
+        .app-shell { background: linear-gradient(180deg, #eef2f7 0%, #f8fafc 24%, #f1f5f9 100%); }
+        .appbar-wrap { padding: 10px 10px 0; }
+        .appbar {
+            background: rgba(255, 255, 255, 0.96);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
+            backdrop-filter: blur(10px);
+        }
+        .appbar-link {
+            position: relative;
+            color: #475569;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            transition: color .2s ease;
+        }
+        .appbar-link:hover { color: #0f172a; }
+        .appbar-link::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -8px;
+            height: 3px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #0b72a8 0%, #5fbb61 100%);
+            transform: scaleX(0);
+            transform-origin: center;
+            transition: transform .2s ease;
+        }
+        .appbar-link:hover::after,
+        .appbar-link.is-current::after { transform: scaleX(1); }
+        .appbar-link.is-current { color: #0f172a; }
+        .appbar-avatar {
+            background: linear-gradient(135deg, #0b72a8 0%, #5fbb61 100%);
+            box-shadow: 0 10px 24px rgba(11, 114, 168, 0.2);
+        }
         @keyframes load-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(1.05); } }
         @keyframes load-spin { to { transform: rotate(360deg); } }
         @keyframes load-shine { 0% { left: -100%; } 100% { left: 100%; } }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-slate-100 text-slate-800 overflow-hidden h-screen flex flex-col">
-    <nav class="flex-shrink-0 shadow-md" style="background: linear-gradient(90deg, var(--navy) 0%, var(--navy-light) 100%);" role="navigation" aria-label="Main">
-        <div class="max-w-7xl mx-auto px-4">
-            <div class="flex justify-between h-16 items-center">
-                <a href="{% url 'optimizer:home' %}" class="text-xl font-bold text-white tracking-tight flex items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900" aria-label="Enterprise SQL Optimizer – Home">
-                    <svg class="w-6 h-6 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
-                    Enterprise SQL Optimizer
+<body class="app-shell text-slate-800 overflow-hidden h-screen flex flex-col">
+    <div class="appbar-wrap">
+        <nav class="appbar" role="navigation" aria-label="Main">
+            <div class="flex w-full min-h-[74px] items-center justify-between px-4 lg:px-8">
+                <a href="{% url 'optimizer:home' %}" class="flex items-center gap-4 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white" aria-label="Enterprise SQL Optimizer Home">
+                    <img src="{% static 'assets/logo.svg' %}" alt="Enterprise SQL Optimizer logo" class="h-11 w-11 object-contain">
+                    <div class="flex flex-col">
+                        <span class="text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">Enterprise sql optimizer</span>
+                        <!-- <span class="text-[1.85rem] font-extrabold tracking-tight text-slate-900 leading-none">ENTERPRISE SQL OPTIMIZER</span> -->
+                    </div>
                 </a>
-                <div class="flex gap-6 items-center">
+                <div class="flex items-center gap-5 lg:gap-8">
                     {% if user.is_authenticated %}
                     {% if request.session.optimizer_analysis_id %}
-                    <a href="{% url 'optimizer:results' %}" class="text-slate-200 hover:text-teal-400 text-sm font-semibold transition-colors rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-800">Results Dashboard</a>
-                    <a href="{% url 'optimizer:report' %}" class="text-slate-200 hover:text-teal-400 text-sm font-semibold transition-colors rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-800">Executive Report</a>
+                    <a href="{% url 'optimizer:results' %}" class="appbar-link {% if request.resolver_match.url_name == 'results' %}is-current{% endif %} text-sm rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white">RESULTS</a>
+                    <a href="{% url 'optimizer:report' %}" class="appbar-link {% if request.resolver_match.url_name == 'report' %}is-current{% endif %} text-sm rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white">REPORTS</a>
                     {% endif %}
-                    <a href="{% url 'optimizer:logout' %}" class="text-slate-200 hover:text-teal-400 text-sm font-semibold transition-colors rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-800">Log out</a>
+                    <a href="{% url 'optimizer:logout' %}" class="appbar-link text-sm rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white">Log out</a>
+                    <div class="appbar-avatar flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white">
+                        {{ user.username|default:"U"|slice:":1"|upper }}
+                    </div>
                     {% else %}
-                    <a href="{% url 'optimizer:login' %}" class="text-slate-200 hover:text-teal-400 text-sm font-semibold transition-colors rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-800">Sign in</a>
+                    <a href="{% url 'optimizer:login' %}" class="appbar-link text-sm rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white">Sign in</a>
                     {% endif %}
                 </div>
             </div>
-        </div>
-    </nav>
+        </nav>
+    </div>
     <main class="flex-1 min-h-0 overflow-hidden" role="main">
         {% if messages %}
         <div class="flex-shrink-0 px-4 py-2 sm:px-6" role="region" aria-label="Notifications">
